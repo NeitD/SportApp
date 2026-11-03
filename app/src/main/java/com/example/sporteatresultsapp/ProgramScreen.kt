@@ -1,18 +1,24 @@
 package com.example.sporteatresultsapp
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -56,34 +62,82 @@ fun ProgramScreen(modifier: Modifier = Modifier) {
     var selectedDayIndex by remember { mutableIntStateOf(0) }
     val workoutProgram = getSampleWorkoutProgram()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = "Training program",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        DaySelector(
-            days = workoutProgram.days.map { it.name },
-            selectedIndex = selectedDayIndex,
-            onDaySelected = { selectedDayIndex = it }
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(bottom = 12.dp)
+    if (isLandscape) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            ExerciseTable(exercises = workoutProgram.days[selectedDayIndex].exercises)
-        }
+            Column(
+                modifier = Modifier
+                    .weight(1.2f)
+                    .fillMaxHeight()
+            ) {
+                Text(
+                    text = "Training program",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
 
-        RestTimerCard()
+                DaySelector(
+                    days = workoutProgram.days.map { it.name },
+                    selectedIndex = selectedDayIndex,
+                    onDaySelected = { selectedDayIndex = it }
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    ExerciseTable(exercises = workoutProgram.days[selectedDayIndex].exercises)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(0.8f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center
+            ) {
+                RestTimerCard()
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "Training program",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+
+            DaySelector(
+                days = workoutProgram.days.map { it.name },
+                selectedIndex = selectedDayIndex,
+                onDaySelected = { selectedDayIndex = it }
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+            ) {
+                ExerciseTable(exercises = workoutProgram.days[selectedDayIndex].exercises)
+            }
+
+            RestTimerCard()
+        }
     }
 }
 
@@ -238,12 +292,12 @@ fun TableRow(exercise: Exercise) {
         }
 
         // ряд с подходами
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = "Подходы:",
@@ -261,7 +315,7 @@ fun TableRow(exercise: Exercise) {
                         newList[i] = !newList[i]
                         completedSets = newList
                     },
-                    label = { Text("Set ${i + 1}", fontSize = 11.sp)},
+                    label = { Text("Set ${i + 1}", fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = if (isChecked) {
                         { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
                     } else null
@@ -425,9 +479,12 @@ fun WheelPicker(
     initialValue: Int, // Начальное выбранное значение
     onItemSelected: (Int) -> Unit // Колбэк при выборе числа
 ) {
-    val listState =
-        rememberLazyListState(initialFirstVisibleItemIndex = items.indexOf(initialValue))
-    // поведение магнита при скролле
+    val itemHeight = 36.dp
+    val visibleItemsCount = 3
+    val boxHeight = itemHeight * visibleItemsCount
+
+    val initialIndex = items.indexOf(initialValue).coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val snapFlingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
 
     // отслеживаем остановку скролла
@@ -442,15 +499,15 @@ fun WheelPicker(
 
     Box(
         modifier = Modifier
-            .height(90.dp)
-            .width(60.dp),
+            .height(boxHeight)
+            .width(64.dp),
         contentAlignment = Alignment.Center
     ) {
         // подсветка активной строчки в центре колеса
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp),
+                .height(itemHeight),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
             shape = RoundedCornerShape(8.dp)
         ) {}
@@ -458,20 +515,27 @@ fun WheelPicker(
         LazyColumn(
             state = listState,
             flingBehavior = snapFlingBehavior,
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize()
         ) {
-            item { Spacer(modifier = Modifier.height(30.dp)) } // отступ
+            item { Spacer(modifier = Modifier.height(itemHeight)) }
             itemsIndexed(items) { index, item ->
                 val isSelected = listState.firstVisibleItemIndex == index
-                Text(
-                    text = String.format("%02d", item),
-                    fontSize = if (isSelected) 20.sp else 15.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .height(itemHeight)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = String.format("%02d", item),
+                        fontSize = if (isSelected) 20.sp else 15.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray
+                    )
+                }
             }
-            item { Spacer(modifier = Modifier.height(30.dp)) } // отступ
+            item { Spacer(modifier = Modifier.height(itemHeight)) }
         }
     }
 }

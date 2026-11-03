@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,18 +52,15 @@ data class FoodItem(
 @Composable
 fun FoodScreen(
     modifier: Modifier = Modifier,
-    viewModel: FoodViewModel = viewModel() // viewModel() сам создаст и запомнит VM
+    viewModel: FoodViewModel = viewModel()
 ) {
-    // состояния для полей ввода
     var foodName by remember { mutableStateOf("") }
     var proteinInput by remember { mutableStateOf("") }
     var fatInput by remember { mutableStateOf("") }
     var carbsInput by remember { mutableStateOf("") }
 
-    // список продуктов, подписываемся на Flow из VM — список теперь из DataStore
     val foodList by viewModel.foodList.collectAsState()
 
-    // итоговые значения
     val totalProtein = foodList.sumOf { it.protein }
     val totalFat = foodList.sumOf { it.fat }
     val totalCarbs = foodList.sumOf { it.carbs }
@@ -71,6 +69,7 @@ fun FoodScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Text(
@@ -96,7 +95,6 @@ fun FoodScreen(
 
                 if (foodName.isNotBlank() && (protein > 0 || fat > 0 || carbs > 0)) {
                     viewModel.addFood(FoodItem(name = foodName, protein = protein, fat = fat, carbs = carbs))
-                    // очищаем поля
                     foodName = ""
                     proteinInput = ""
                     fatInput = ""
@@ -116,7 +114,6 @@ fun FoodScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // список продуктов
         FoodListCard(
             foodList = foodList,
             onDeleteItem = { viewModel.deleteFood(it) },
@@ -154,7 +151,6 @@ fun AddFoodForm(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
-            // Название продукта
             OutlinedTextField(
                 value = foodName,
                 onValueChange = onFoodNameChange,
@@ -165,7 +161,6 @@ fun AddFoodForm(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // поля для бжу
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -173,7 +168,7 @@ fun AddFoodForm(
                 OutlinedTextField(
                     value = proteinInput,
                     onValueChange = onProteinChange,
-                    label = { Text("Protein\n(g)") },
+                    label = { Text("Protein (g)", fontSize = 11.sp) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
@@ -185,7 +180,7 @@ fun AddFoodForm(
                 OutlinedTextField(
                     value = fatInput,
                     onValueChange = onFatChange,
-                    label = { Text("Fat\n(g)") },
+                    label = { Text("Fat (g)", fontSize = 11.sp) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
@@ -197,7 +192,7 @@ fun AddFoodForm(
                 OutlinedTextField(
                     value = carbsInput,
                     onValueChange = onCarbsChange,
-                    label = { Text("Carbs\n(g)") },
+                    label = { Text("Carbs (g)", fontSize = 11.sp) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
@@ -318,19 +313,19 @@ fun FoodListCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxSize(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Список продуктов",
@@ -344,16 +339,6 @@ fun FoodListCard(
                 )
             }
 
-            Button(
-                onClick = onClearAll,
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = Color.Red.copy(alpha = 0.8f)
-                )
-            ) {
-                Text("Clear all")
-            }
-
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = Color.LightGray
@@ -361,27 +346,41 @@ fun FoodListCard(
 
             if (foodList.isEmpty()) {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "Пока ничего не добавлено\nДобавьте свой первый продукт!",
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         color = Color.Gray,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize()
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(foodList) { item ->
+                    foodList.forEach { item ->
                         FoodListItem(
                             item = item,
                             onDelete = { onDeleteItem(item) }
                         )
                         HorizontalDivider(color = Color.LightGray, thickness = 0.5.dp)
                     }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = onClearAll,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = Color.Red.copy(alpha = 0.8f)
+                    )
+                ) {
+                    Text("Clear all")
                 }
             }
         }
@@ -454,4 +453,3 @@ fun FoodListItem(
         }
     }
 }
-
