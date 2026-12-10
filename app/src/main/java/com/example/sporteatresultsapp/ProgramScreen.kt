@@ -1,6 +1,14 @@
 package com.example.sporteatresultsapp
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -16,14 +24,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
@@ -42,8 +49,10 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,10 +61,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import java.util.Locale
 
 @Composable
 fun ProgramScreen(modifier: Modifier = Modifier) {
@@ -327,25 +340,49 @@ fun TableRow(exercise: Exercise) {
 
 @Composable
 fun RestTimerCard() {
-    var selectedMinutes by remember { mutableIntStateOf(1) }
-    var selectedSeconds by remember { mutableIntStateOf(30) }
+    val context = LocalContext.current
+    val timerState by RestTimerService.state.collectAsState()
 
-    var totalTimeSeconds by remember { mutableIntStateOf(90) }
-    var timeRemainingSeconds by remember { mutableIntStateOf(90) }
-    var isTimerRunning by remember { mutableStateOf(false) }
+    var selectedMinutes by remember { mutableIntStateOf(timerState.totalSeconds / 60) }
+    var selectedSeconds by remember { mutableIntStateOf(timerState.totalSeconds % 60) }
 
-    // Асинхронный отсчет времени каждой секунды
-    LaunchedEffect(isTimerRunning, timeRemainingSeconds) {
-        if (isTimerRunning && timeRemainingSeconds > 0) {
-            delay(1000L)
-            timeRemainingSeconds -= 1
-        } else if (timeRemainingSeconds == 0) {
-            isTimerRunning = false
+    val startOrToggleTimer = {
+        val remaining = if (timerState.remainingSeconds == 0) {
+            timerState.totalSeconds
+        } else {
+            timerState.remainingSeconds
         }
+        if (timerState.isRunning) {
+            RestTimerService.pause(context)
+        } else {
+            RestTimerService.start(
+                context = context,
+                totalSeconds = timerState.totalSeconds,
+                remainingSeconds = remaining
+            )
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        startOrToggleTimer()
     }
 
     val minutesList = (0..15).toList()
     val secondsList = (0..59).toList()
+
+    val isIdle = !timerState.isRunning &&
+        timerState.remainingSeconds == timerState.totalSeconds &&
+        !timerState.isFinished
+
+    val canPostPromoted = remember(timerState.isRunning) {
+        if (Build.VERSION.SDK_INT >= 36) {
+            NotificationManagerCompat.from(context).canPostPromotedNotifications()
+        } else {
+            true
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -368,7 +405,7 @@ fun RestTimerCard() {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (!isTimerRunning && timeRemainingSeconds == totalTimeSeconds) {
+            if (isIdle) {
                 // Выбор времени колесиками минут и секунд
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -383,8 +420,7 @@ fun RestTimerCard() {
                             initialValue = selectedMinutes,
                             onItemSelected = {
                                 selectedMinutes = it
-                                totalTimeSeconds = selectedMinutes * 60 + selectedSeconds
-                                timeRemainingSeconds = totalTimeSeconds
+                                RestTimerService.updatePreset(selectedMinutes * 60 + selectedSeconds)
                             }
                         )
                     }
@@ -404,26 +440,29 @@ fun RestTimerCard() {
                             initialValue = selectedSeconds,
                             onItemSelected = {
                                 selectedSeconds = it
-                                totalTimeSeconds = selectedMinutes * 60 + selectedSeconds
-                                timeRemainingSeconds = totalTimeSeconds
+                                RestTimerService.updatePreset(selectedMinutes * 60 + selectedSeconds)
                             }
                         )
                     }
                 }
             } else {
                 // Отображение большого таймера обратного отсчета
-                val currentMin = timeRemainingSeconds / 60
-                val currentSec = timeRemainingSeconds % 60
-                val formattedTime = String.format("%02d:%02d", currentMin, currentSec)
+                val currentMin = timerState.remainingSeconds / 60
+                val currentSec = timerState.remainingSeconds % 60
+                val formattedTime = String.format(Locale.getDefault(), "%02d:%02d", currentMin, currentSec)
 
                 Text(
                     text = formattedTime,
                     fontSize = 42.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (timeRemainingSeconds <= 5 && timeRemainingSeconds > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    color = if (timerState.remainingSeconds in 1..5) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
                 )
 
-                if (timeRemainingSeconds == 0) {
+                if (timerState.remainingSeconds == 0) {
                     Text(
                         text = "Отдых окончен! Вперёд к подходу! 💪",
                         fontSize = 14.sp,
@@ -443,30 +482,55 @@ fun RestTimerCard() {
             ) {
                 Button(
                     onClick = {
-                        if (timeRemainingSeconds == 0) {
-                            timeRemainingSeconds = totalTimeSeconds
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            startOrToggleTimer()
                         }
-                        isTimerRunning = !isTimerRunning
                     },
-                    enabled = totalTimeSeconds > 0
+                    enabled = timerState.totalSeconds > 0
                 ) {
                     Icon(
-                        imageVector = if (isTimerRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        imageVector = if (timerState.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = null
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isTimerRunning) "Пауза" else "Старт")
+                    Text(if (timerState.isRunning) "Пауза" else "Старт")
                 }
 
                 OutlinedButton(
                     onClick = {
-                        isTimerRunning = false
-                        timeRemainingSeconds = totalTimeSeconds
+                        RestTimerService.reset(
+                            context = context,
+                            totalSeconds = selectedMinutes * 60 + selectedSeconds
+                        )
                     }
                 ) {
                     Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Сброс")
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= 36 && !canPostPromoted) {
+                TextButton(
+                    onClick = {
+                        try {
+                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                            context.startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            // Экран настроек промо-уведомлений недоступен на текущей прошивке
+                        }
+                    }
+                ) {
+                    Text("Включить живые уведомления", fontSize = 12.sp)
                 }
             }
         }
